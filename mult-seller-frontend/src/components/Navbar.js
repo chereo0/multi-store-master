@@ -3,7 +3,6 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useCart } from "../context/CartContext";
 import { useTheme } from "../context/ThemeContext";
-import ThemeToggle from "./ThemeToggle";
 import { searchSuggest } from "../api/services";
 import {
   MagnifyingGlassIcon,
@@ -124,15 +123,18 @@ const Navbar = () => {
         <div className="flex justify-between items-center h-16">
           {/* Logo */}
           <Link to="/home" className="flex items-center space-x-3">
-            <div className="w-10 h-10 rounded-full bg-gradient-to-r from-cyan-400 to-purple-500 flex items-center justify-center">
-              <span className="text-white font-bold text-lg">Q</span>
-            </div>
+            <img
+              src={`${process.env.PUBLIC_URL}/logo-multi-store.png`}
+              alt="multi-store"
+              className="h-8 w-auto"
+              onError={(e) => { e.currentTarget.style.display='none'; }}
+            />
             <span
               className={`font-bold text-xl transition-colors duration-300 ${
-                isDarkMode ? "text-cyan-400" : "text-gray-900"
+                isDarkMode ? "text-gray-100" : "text-gray-900"
               }`}
             >
-              Quantum
+              multi-store
             </span>
           </Link>
 
@@ -265,8 +267,6 @@ const Navbar = () => {
 
           {/* Right Side Icons */}
           <div className="flex items-center space-x-4">
-            {/* Theme Toggle */}
-            <ThemeToggle />
 
             {/* Profile icon with dropdown (Profile, Address) */}
             {isAuthenticated && (

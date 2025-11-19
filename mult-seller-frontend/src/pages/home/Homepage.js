@@ -4,7 +4,6 @@ import { useAuth } from "../../context/AuthContext";
 // import { useCart } from "../../context/CartContext";
 import { useTheme } from "../../context/ThemeContext";
 // import ThreeScene from "../../components/ThreeScene";
-import HeroSlideshow from "../../components/HeroSlideshow";
 import { getStores, getHomePageBuilder } from "../../api/services";
 
 // Helper function to get icon for category
@@ -29,8 +28,10 @@ const Homepage = () => {
   const [storesLoading, setStoresLoading] = useState(true);
   const [homeData, setHomeData] = useState(null);
   const [categories, setCategories] = useState([]);
+  const [banners, setBanners] = useState([]);
   const [newArrivals, setNewArrivals] = useState([]);
   const [slideImages, setSlideImages] = useState([]);
+  const [slidesReady, setSlidesReady] = useState(false);
   const { user } = useAuth();
   // const { getCartItemsCount } = useCart();
   const { isDarkMode, colors } = useTheme();
@@ -66,6 +67,7 @@ const Homepage = () => {
                 item.type === "banner_carousel" || item.type === "banner"
             );
             if (bannerData && bannerData.banners) {
+              setBanners(bannerData.banners);
               console.log("Banners extracted:", bannerData.banners);
             }
 
@@ -177,6 +179,7 @@ const Homepage = () => {
       }
       if (!cancelled) {
         setSlideImages(found);
+        setSlidesReady(true);
       }
     })();
 
@@ -217,38 +220,21 @@ const Homepage = () => {
       className={`min-h-screen transition-colors duration-300 ${
         isDarkMode ? "bg-gray-900" : ""
       }`}
-      style={{}}
+      style={{
+        background: isDarkMode
+          ? "linear-gradient(180deg, #0a0908, #22333b)"
+          : "linear-gradient(180deg, #eae0d5, #c6ac8f)",
+      }}
     >
   {/* Global top padding now handled in App.js */}
 
-      {/* Hero Section - 3D Slideshow (no background) */}
+      {/* Hero Section */}
       <section
         id="home"
-        className={`relative overflow-hidden w-full`}
-        style={{}}
+        className="relative overflow-hidden"
       >
-        {/* Build slideshow images from sd1..sd4 in public/slideshow (any common image extension) */}
-        <div className="w-full relative z-10">
-          {(() => {
-            const slides = slideImages && slideImages.length > 0 ? slideImages : [];
-            if (slides.length > 0) {
-              return <HeroSlideshow images={slides} height="100vh" />;
-            }
-            // Friendly empty state if no images found in slideshow folder
-            return (
-              <div className="w-full h-[70vh] flex items-center justify-center text-center">
-                <div>
-                  <div className="text-2xl font-semibold text-gray-700 dark:text-gray-200 mb-2">No slideshow images found</div>
-                  <div className="text-sm text-gray-500 dark:text-gray-400">
-                    Add files named <code>sd1..sd4</code> (or provide <code>slideshow/index.json</code>) under <code>public/slideshow</code> and refresh.
-                  </div>
-                </div>
-              </div>
-            );
-          })()}
-        </div>
-
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 text-center relative z-10 mt-10">
+        <div className="absolute inset-0 bg-gradient-to-br from-[#0a0908] via-[#22333b] to-[#0a0908] opacity-95" />
+        <div className="relative max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-28 text-center">
           <div
             className={`transform transition-all duration-1000 ${
               isVisible
@@ -264,10 +250,10 @@ const Homepage = () => {
             >
               {homeData?.hero?.title || "DISCOVER INFINITE"}{" "}
               <span
-                className="bg-gradient-to-r from-[#00E5FF] to-[#FF00FF] bg-clip-text text-transparent"
+                className="bg-gradient-to-r from-[#c6ac8f] to-[#eae0d5] bg-clip-text text-transparent"
                 style={{
-                  textShadow: "0 0 30px rgba(0, 229, 255, 0.5)",
-                  filter: "drop-shadow(0 0 20px rgba(255, 0, 255, 0.3))",
+                  textShadow: "0 0 30px rgba(198, 172, 143, 0.5)",
+                  filter: "drop-shadow(0 0 20px rgba(234, 224, 213, 0.3))",
                 }}
               >
                 {homeData?.hero?.highlight || "COMMERCE"}
@@ -295,13 +281,13 @@ const Homepage = () => {
                 to="/stores"
                 className="inline-block px-12 py-4 rounded-full text-lg font-semibold text-white transition-all duration-300 hover:scale-105 transform"
                 style={{
-                  background: "linear-gradient(90deg, #00E5FF, #FF00FF)",
+                  background: "linear-gradient(90deg, #c6ac8f, #5e503f)",
                   boxShadow:
-                    "0 0 30px rgba(0, 229, 255, 0.4), 0 0 60px rgba(255, 0, 255, 0.2)",
+                    "0 0 30px rgba(198, 172, 143, 0.4), 0 0 60px rgba(94, 80, 63, 0.2)",
                   textShadow: "0 0 10px rgba(255, 255, 255, 0.5)",
                 }}
               >
-                {homeData?.hero?.cta_text || "START YOUR ADVENTURE"}
+                {homeData?.hero?.cta_text || "EXPLORE"}
               </Link>
             </div>
           </div>
@@ -1392,18 +1378,6 @@ const Homepage = () => {
                 </div>
               </div>
             </div>
-
-            <div>
-              <img
-                src="/Gemini_Generated_Image_hy9bf7hy9bf7hy9b.png"
-                alt="About Multiverse Market platform"
-                className="w-full h-96 object-cover rounded-xl shadow-lg"
-                style={{
-                  border: "2px solid #00E5FF",
-                  boxShadow: "0 0 30px rgba(0, 229, 255, 0.3)",
-                }}
-              />
-            </div>
           </div>
         </div>
       </section>
@@ -1481,27 +1455,13 @@ const Homepage = () => {
             <div className="col-span-1 md:col-span-2">
               <div className="flex items-center mb-6">
                 <div className="flex items-center space-x-3">
-                  <div
-                    className="w-8 h-8 rounded-full flex items-center justify-center"
-                    style={{
-                      background:
-                        "linear-gradient(135deg, #00E5FF 0%, #FF00FF 100%)",
-                      boxShadow: "0 0 20px rgba(0, 229, 255, 0.5)",
-                    }}
-                  >
-                    <span className="text-white font-bold text-sm">M</span>
-                  </div>
+                  <img src={`${process.env.PUBLIC_URL}/logo-multi-store.png`} alt="multi-store" className="h-8 w-auto" onError={(e)=>{e.currentTarget.style.display='none';}} />
                   <span
                     className={`font-bold text-lg transition-colors duration-300 ${
                       colors[isDarkMode ? "dark" : "light"].text
                     }`}
-                    style={{
-                      textShadow: isDarkMode
-                        ? "0 0 10px rgba(0, 229, 255, 0.5)"
-                        : "none",
-                    }}
                   >
-                    MULTIVERSE MARKET
+                    multi-store
                   </span>
                 </div>
               </div>
@@ -1516,29 +1476,25 @@ const Homepage = () => {
               </p>
               <div className="flex space-x-6">
                 <button
-                  className="text-[#00E5FF] hover:text-[#FF00FF] transition-colors duration-200"
-                  style={{ textShadow: "0 0 10px rgba(0, 229, 255, 0.5)" }}
+                  className="text-[#5e503f] hover:text-[#c6ac8f] transition-colors duration-200"
                 >
                   <span className="sr-only">Facebook</span>
                   📘
                 </button>
                 <button
-                  className="text-[#00E5FF] hover:text-[#FF00FF] transition-colors duration-200"
-                  style={{ textShadow: "0 0 10px rgba(0, 229, 255, 0.5)" }}
+                  className="text-[#5e503f] hover:text-[#c6ac8f] transition-colors duration-200"
                 >
                   <span className="sr-only">Twitter</span>
                   🐦
                 </button>
                 <button
-                  className="text-[#00E5FF] hover:text-[#FF00FF] transition-colors duration-200"
-                  style={{ textShadow: "0 0 10px rgba(0, 229, 255, 0.5)" }}
+                  className="text-[#5e503f] hover:text-[#c6ac8f] transition-colors duration-200"
                 >
                   <span className="sr-only">Instagram</span>
                   📷
                 </button>
                 <button
-                  className="text-[#00E5FF] hover:text-[#FF00FF] transition-colors duration-200"
-                  style={{ textShadow: "0 0 10px rgba(0, 229, 255, 0.5)" }}
+                  className="text-[#5e503f] hover:text-[#c6ac8f] transition-colors duration-200"
                 >
                   <span className="sr-only">LinkedIn</span>
                   💼
@@ -1551,18 +1507,14 @@ const Homepage = () => {
                 className={`text-lg font-semibold mb-6 transition-colors duration-300 ${
                   colors[isDarkMode ? "dark" : "light"].text
                 }`}
-                style={{
-                  textShadow: isDarkMode
-                    ? "0 0 10px rgba(255, 0, 255, 0.5)"
-                    : "none",
-                }}
+                
               >
                 ABOUT US
               </h3>
               <ul className="space-y-3">
                 <li>
                   <button
-                    className={`hover:text-[#00E5FF] transition-colors duration-200 ${
+                    className={`hover:text-[#5e503f] transition-colors duration-200 ${
                       colors[isDarkMode ? "dark" : "light"].textSecondary
                     }`}
                   >
@@ -1571,7 +1523,7 @@ const Homepage = () => {
                 </li>
                 <li>
                   <button
-                    className={`hover:text-[#00E5FF] transition-colors duration-200 ${
+                    className={`hover:text-[#5e503f] transition-colors duration-200 ${
                       colors[isDarkMode ? "dark" : "light"].textSecondary
                     }`}
                   >
@@ -1581,7 +1533,7 @@ const Homepage = () => {
                 <li>
                   <Link
                     to="/services"
-                    className={`hover:text-[#00E5FF] transition-colors duration-200 ${
+                    className={`hover:text-[#5e503f] transition-colors duration-200 ${
                       colors[isDarkMode ? "dark" : "light"].textSecondary
                     }`}
                   >
@@ -1590,7 +1542,7 @@ const Homepage = () => {
                 </li>
                 <li>
                   <button
-                    className={`hover:text-[#00E5FF] transition-colors duration-200 ${
+                    className={`hover:text-[#5e503f] transition-colors duration-200 ${
                       colors[isDarkMode ? "dark" : "light"].textSecondary
                     }`}
                   >
@@ -1605,11 +1557,7 @@ const Homepage = () => {
                 className={`text-lg font-semibold mb-6 transition-colors duration-300 ${
                   colors[isDarkMode ? "dark" : "light"].text
                 }`}
-                style={{
-                  textShadow: isDarkMode
-                    ? "0 0 10px rgba(255, 0, 255, 0.5)"
-                    : "none",
-                }}
+                
               >
                 CUSTOMER SERVICE
               </h3>
@@ -1617,7 +1565,7 @@ const Homepage = () => {
                 <li>
                   <Link
                     to="/login"
-                    className={`hover:text-[#00E5FF] transition-colors duration-200 ${
+                    className={`hover:text-[#5e503f] transition-colors duration-200 ${
                       colors[isDarkMode ? "dark" : "light"].textSecondary
                     }`}
                   >
@@ -1627,7 +1575,7 @@ const Homepage = () => {
                 <li>
                   <Link
                     to="/signup"
-                    className={`hover:text-[#00E5FF] transition-colors duration-200 ${
+                    className={`hover:text-[#5e503f] transition-colors duration-200 ${
                       colors[isDarkMode ? "dark" : "light"].textSecondary
                     }`}
                   >
@@ -1636,7 +1584,7 @@ const Homepage = () => {
                 </li>
                 <li>
                   <button
-                    className={`hover:text-[#00E5FF] transition-colors duration-200 ${
+                    className={`hover:text-[#5e503f] transition-colors duration-200 ${
                       colors[isDarkMode ? "dark" : "light"].textSecondary
                     }`}
                   >
@@ -1645,7 +1593,7 @@ const Homepage = () => {
                 </li>
                 <li>
                   <button
-                    className={`hover:text-[#00E5FF] transition-colors duration-200 ${
+                    className={`hover:text-[#5e503f] transition-colors duration-200 ${
                       colors[isDarkMode ? "dark" : "light"].textSecondary
                     }`}
                   >
@@ -1658,20 +1606,14 @@ const Homepage = () => {
 
           <div
             className="border-t mt-12 pt-8 text-center"
-            style={{ borderColor: "rgba(0, 229, 255, 0.2)" }}
+            style={{ borderColor: "rgba(198, 172, 143, 0.35)" }}
           >
             <p
               className={`transition-colors duration-300 ${
                 colors[isDarkMode ? "dark" : "light"].textSecondary
               }`}
-              style={{
-                textShadow: isDarkMode
-                  ? "0 0 5px rgba(176, 184, 193, 0.3)"
-                  : "none",
-              }}
             >
-              &copy; 2024 Multiverse Market. All rights reserved across all
-              dimensions.
+              &copy; 2025 multi-store. All rights reserved.
             </p>
           </div>
         </div>

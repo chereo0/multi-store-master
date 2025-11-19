@@ -73,9 +73,7 @@ const Header = () => {
         <div className="px-8 lg:px-16 h-20 flex items-center justify-between">
           {/* Logo */}
           <div className="flex items-center space-x-3">
-            <Logo className="w-12 h-12" />
-            {/* Small label for branding */}
-            <span className="font-semibold text-lg text-cyan-500">Quantum</span>
+            <Logo className="h-10" />
           </div>
 
           {/* Desktop Navigation */}
@@ -151,46 +149,7 @@ const Header = () => {
               </svg>
             </button>
 
-            {/* Theme toggle (icon shows current mode) */}
-            <button
-              onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
-              aria-label="Toggle theme"
-              aria-pressed={theme === "dark"}
-              className={`ml-2 p-2 rounded-full transition-colors duration-200 ${
-                theme === "dark"
-                  ? "bg-gray-800 text-white hover:bg-gray-700"
-                  : "bg-white text-gray-800 hover:bg-gray-100"
-              }`}
-            >
-              {theme === "dark" ? (
-                // Moon icon (dark mode active)
-                <svg
-                  className="w-5 h-5"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z" />
-                </svg>
-              ) : (
-                // Sun icon (light mode active)
-                <svg
-                  className="w-5 h-5"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <circle cx="12" cy="12" r="4" />
-                  <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" />
-                </svg>
-              )}
-            </button>
+            {/* Theme toggle removed per request */}
           </div>
         </div>
 

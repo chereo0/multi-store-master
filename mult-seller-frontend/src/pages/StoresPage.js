@@ -86,15 +86,13 @@ const StoresPage = () => {
   return (
     <div
       className={`min-h-screen transition-colors duration-300 ${
-        isDarkMode ? "bg-gray-900" : ""
+        isDarkMode ? "" : ""
       }`}
       style={{
-        // use same store background image for both dark and light modes
-        backgroundImage: "url('/storebg.png')",
-        backgroundSize: "cover",
-        backgroundPosition: "center",
-        backgroundRepeat: "no-repeat",
-        backgroundAttachment: "fixed",
+        // Match homepage gradient colors
+        background: isDarkMode
+          ? "linear-gradient(180deg, #0a0908, #22333b)"
+          : "linear-gradient(180deg, #eae0d5, #c6ac8f)",
       }}
     >
   {/* Spacer removed; global padding added in App.js */}

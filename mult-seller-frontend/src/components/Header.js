@@ -3,7 +3,6 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 import { useTheme } from '../context/ThemeContext';
-import ThemeToggle from './ThemeToggle';
 
 const Header = () => {
   const { user, logout } = useAuth();
@@ -28,9 +27,10 @@ const Header = () => {
             className="flex items-center transition-colors duration-300 hover:opacity-80"
           >
             <img
-              src="/logo.svg"
-              alt="Multi-Seller Logo"
+              src={`${process.env.PUBLIC_URL}/logo-multi-store.png`}
+              alt="multi-store"
               className="h-8 w-auto"
+              onError={(e) => { e.currentTarget.style.display='none'; }}
             />
           </Link>
           
@@ -153,8 +153,7 @@ const Header = () => {
                   </div>
                 )}
                 
-                {/* Theme Toggle */}
-                <ThemeToggle />
+                
               </div>
             ) : (
               <div className="flex items-center space-x-4">
@@ -179,8 +178,7 @@ const Header = () => {
                   🛒 Cart ({getCartItemsCount()})
                 </Link>
                 
-                {/* Theme Toggle */}
-                <ThemeToggle />
+                
               </div>
             )}
           </nav>

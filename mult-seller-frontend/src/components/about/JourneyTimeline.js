@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { useTheme } from "../../context/ThemeContext";
 import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 
@@ -15,6 +16,7 @@ const JourneyTimeline = () => {
   const containerRef = useRef(null);
   const lineRef = useRef(null);
   const [active, setActive] = useState(0);
+  const { isDarkMode } = useTheme();
 
   useEffect(() => {
     const ctx = gsap.context(() => {
@@ -72,8 +74,21 @@ const JourneyTimeline = () => {
   };
 
   return (
-    <section ref={containerRef} className="max-w-6xl mx-auto px-6 py-20">
-      <h2 className="text-3xl font-bold mb-8 text-center">Our Journey</h2>
+    <section
+      ref={containerRef}
+      className="max-w-6xl mx-auto px-6 py-20"
+      style={{
+        background: isDarkMode
+          ? "linear-gradient(180deg, #0a0908, #22333b)"
+          : "linear-gradient(180deg, rgba(234,224,213,0.15), rgba(198,172,143,0.06))",
+      }}
+    >
+      <h2
+        className="text-3xl font-bold mb-8 text-center"
+        style={{ color: isDarkMode ? "#eae0d5" : "#5e503f" }}
+      >
+        Our Journey
+      </h2>
 
       <div className="relative overflow-x-auto">
         <div className="w-[1200px] mx-auto relative py-12">
@@ -81,8 +96,8 @@ const JourneyTimeline = () => {
           <div className="absolute inset-0 flex items-center">
             <div
               ref={lineRef}
-              className="h-1 bg-gradient-to-r from-cyan-400 to-purple-500 origin-left"
-              style={{ transform: "scaleX(0)" }}
+              className="h-1 origin-left"
+              style={{ transform: "scaleX(0)", background: "linear-gradient(90deg, #c6ac8f, #5e503f)" }}
             ></div>
           </div>
 
@@ -90,10 +105,10 @@ const JourneyTimeline = () => {
             {milestones.map((m, i) => (
               <div key={m.id} className="flex-1 text-center">
                 <div
-                  className={`mx-auto w-20 h-20 rounded-full bg-white dark:bg-gray-800 flex items-center justify-center timeline-circle ${
-                    i === active ? "ring-4 ring-cyan-400" : ""
+                  className={`mx-auto w-20 h-20 rounded-full bg-white flex items-center justify-center timeline-circle ${
+                    i === active ? "ring-4" : ""
                   }`}
-                  style={{ transform: "scale(0)" }}
+                  style={{ transform: "scale(0)", boxShadow: "0 10px 20px rgba(198,172,143,0.25)", border: "1px solid rgba(198,172,143,0.5)", outlineColor: "#c6ac8f" }}
                 >
                   <div className="text-2xl">{m.icon}</div>
                 </div>
@@ -111,9 +126,7 @@ const JourneyTimeline = () => {
           <button
             key={i}
             onClick={() => goTo(i)}
-            className={`w-3 h-3 rounded-full ${
-              i === active ? "bg-cyan-400" : "bg-gray-300"
-            }`}
+            className={`w-3 h-3 rounded-full ${ i === active ? "bg-[#c6ac8f]" : "bg-gray-300" }`}
           ></button>
         ))}
       </div>

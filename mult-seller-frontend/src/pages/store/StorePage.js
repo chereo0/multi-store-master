@@ -227,15 +227,12 @@ const StorePage = () => {
     return (
       <div
         className={`min-h-screen flex items-center justify-center transition-colors duration-300 ${
-          isDarkMode ? "bg-gray-900" : ""
+          isDarkMode ? "" : ""
         }`}
         style={{
-          // Use the same background in both dark and light modes
-          backgroundImage: "url('/storebg.png')",
-          backgroundSize: "cover",
-          backgroundPosition: "center",
-          backgroundRepeat: "no-repeat",
-          backgroundAttachment: "fixed",
+          background: isDarkMode
+            ? "linear-gradient(180deg, #0a0908, #22333b)"
+            : "linear-gradient(180deg, #eae0d5, #c6ac8f)",
         }}
       >
         <div className="text-center">
@@ -296,12 +293,9 @@ const StorePage = () => {
         isDarkMode ? "text-white" : "text-gray-900"
       }`}
       style={{
-        // Use the same background for dark and light modes per request
-        backgroundImage: "url('/storebg.png')",
-        backgroundSize: "cover",
-        backgroundPosition: "center",
-        backgroundRepeat: "no-repeat",
-        backgroundAttachment: "fixed",
+        background: isDarkMode
+          ? "linear-gradient(180deg, #0a0908, #22333b)"
+          : "linear-gradient(180deg, #eae0d5, #c6ac8f)",
       }}
     >
       {/* 3D background */}
