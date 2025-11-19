@@ -49,7 +49,7 @@ export default function HeroSlideshow({ images = [], height = "70vh" }) {
           <SwiperSlide key={idx}>
             <img
               src={src}
-              alt="Hero slide image"
+              alt="Hero slide"
               style={{
                 width: "100%",
                 height: "100%",

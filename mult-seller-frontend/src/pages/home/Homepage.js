@@ -29,10 +29,8 @@ const Homepage = () => {
   const [storesLoading, setStoresLoading] = useState(true);
   const [homeData, setHomeData] = useState(null);
   const [categories, setCategories] = useState([]);
-  const [banners, setBanners] = useState([]);
   const [newArrivals, setNewArrivals] = useState([]);
   const [slideImages, setSlideImages] = useState([]);
-  const [slidesReady, setSlidesReady] = useState(false);
   const { user } = useAuth();
   // const { getCartItemsCount } = useCart();
   const { isDarkMode, colors } = useTheme();
@@ -68,7 +66,6 @@ const Homepage = () => {
                 item.type === "banner_carousel" || item.type === "banner"
             );
             if (bannerData && bannerData.banners) {
-              setBanners(bannerData.banners);
               console.log("Banners extracted:", bannerData.banners);
             }
 
@@ -180,7 +177,6 @@ const Homepage = () => {
       }
       if (!cancelled) {
         setSlideImages(found);
-        setSlidesReady(true);
       }
     })();
 
