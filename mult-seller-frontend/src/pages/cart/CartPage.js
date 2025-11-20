@@ -102,18 +102,28 @@ const CartPage = () => {
       return;
     }
     setLoading(true);
-
     try {
-      // 1) Apply shipping method (agree=1)
+      // 1) Select shipping method
       if (selectedShippingCode) {
-        await selectShippingMethod(selectedShippingCode, 1, shippingComment);
+        console.log('🛒 Setting shipping method:', selectedShippingCode);
+        const shipRes = await selectShippingMethod(selectedShippingCode);
+        if (!shipRes.success) {
+          console.error('❌ Shipping error:', shipRes);
+          throw new Error(shipRes.error || 'Failed to set shipping method');
+        }
+        console.log('✅ Shipping method set');
+      } else {
+        throw new Error('No shipping method selected');
       }
-      // 2) Apply payment method (agree=1)
+      // 2) Select payment method (spec: paymentmethod & agree=1 & comment)
       if (selectedPaymentCode) {
-        await selectPaymentMethod(selectedPaymentCode, 1, paymentComment);
+        const payRes = await selectPaymentMethod(selectedPaymentCode, paymentComment || "");
+        if (!payRes.success) throw new Error('Failed to set payment method');
+      } else {
+        throw new Error('No payment method selected');
       }
-      // 3) Confirm with selected address_id
-  const confirmRes = await confirmCheckout(selectedAddressId);
+      // 3) Confirm order (address_id if available)
+      const confirmRes = await confirmCheckout(selectedAddressId || null);
       if (confirmRes && confirmRes.success) {
         const data = confirmRes.data || {};
         setOrderDetails({
@@ -124,7 +134,7 @@ const CartPage = () => {
         setOrderSubmitted(true);
         clearCart();
       } else {
-        // Fallback to local mock submit if server confirm fails
+        // Fallback: local submit mock
         const result = await submitOrder({ items: cartItems, total: getCartTotal() });
         if (result.success) {
           setOrderDetails(result.data);
@@ -136,7 +146,7 @@ const CartPage = () => {
       }
     } catch (error) {
       console.error('Error submitting order:', error);
-      alert('Error submitting order. Please try again.');
+      alert(error?.message || 'Error submitting order. Please try again.');
     } finally {
       setLoading(false);
     }

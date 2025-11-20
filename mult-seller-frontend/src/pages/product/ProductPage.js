@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { useParams, Link, useLocation } from 'react-router-dom';
 import { getProduct, getProductReviews } from '../../api/services';
+import { post as apiPost } from '../../api/index';
 import { useCart } from '../../context/CartContext';
 import toast from 'react-hot-toast';
 
@@ -22,6 +23,8 @@ const ProductPage = () => {
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('reviews'); // reviews first by default
   const [selectedImage, setSelectedImage] = useState(null);
+  const [selectedOptions, setSelectedOptions] = useState({});
+  const [quantity, setQuantity] = useState(1);
 
   const { addToCart } = useCart();
 
@@ -51,12 +54,146 @@ const ProductPage = () => {
     load();
   }, [productId]);
 
-  const handleAdd = () => {
+  const handleAdd = async () => {
     if (!product) return;
-    // product page doesn't know storeId; for demo, assume storeId = 1 if not embedded
-    const fallbackStoreId = 1;
-    addToCart(product, product.storeId || fallbackStoreId, 1);
-    toast.success(`${product.name} added to cart`);
+    
+    // Check if product has required options
+    const hasOptions = product.options && product.options.length > 0;
+    if (hasOptions) {
+      const requiredOptions = product.options
+        .filter((opt) => opt.required)
+        .map((opt) => ({
+          optId: opt.product_option_id ?? opt.option_id ?? opt.id ?? opt.name,
+          raw: opt,
+        }));
+
+      const missingOptions = requiredOptions.filter((ro) => !selectedOptions[ro.optId]);
+
+      if (missingOptions.length > 0) {
+        toast.error('Please select all required options');
+        return;
+      }
+    }
+    
+    // Prepare cart data
+    const cartData = {
+      product_id: product.id,
+      quantity: quantity
+    };
+    let optionMap = null;
+    let optionArrayVar = null;
+    
+    // Add options if selected
+    if (hasOptions) {
+      const optionArray = [];
+      optionMap = {};
+      for (const opt of product.options) {
+        const optId = opt.product_option_id ?? opt.option_id ?? opt.id ?? opt.name;
+        const selectedValue = selectedOptions[optId];
+        if (typeof selectedValue !== 'undefined' && selectedValue !== '') {
+          const pid = parseInt(opt.product_option_id ?? opt.option_id ?? opt.id);
+          const pvid = parseInt(selectedValue);
+          if (!Number.isNaN(pid) && !Number.isNaN(pvid)) {
+            optionArray.push({ product_option_id: pid, product_option_value_id: pvid, option_id: opt.option_id });
+            optionMap[pid] = pvid;
+            if (opt.option_id && String(opt.option_id) !== String(pid)) {
+              optionMap[String(opt.option_id)] = pvid;
+            }
+          } else {
+            // If numeric ids are not available, include raw values (best-effort)
+            const key = String(opt.product_option_id ?? opt.option_id ?? opt.id ?? opt.name);
+            optionArray.push({ product_option_id: key, product_option_value_id: selectedValue });
+            optionMap[key] = selectedValue;
+          }
+        }
+      }
+      // Send both shapes: `option` as keyed map (common on many backends), and `option_list` as array of objects.
+      if (Object.keys(optionMap).length > 0) cartData.option = optionMap;
+      if (optionArray.length > 0) cartData.option_list = optionArray;
+      optionArrayVar = optionArray;
+    }
+    
+    // Call API to add to cart
+    const services = await import('../../api/services');
+    const addToCartAPI = services.addToCart;
+    const getCartAPI = services.getCart;
+    const emptyCartAPI = services.emptyCart;
+
+    let result = await addToCartAPI(cartData);
+
+    // If server reports cart conflict (different store items) but our local cart is empty,
+    // clear server cart and retry once automatically to avoid confusing users.
+    const msg = (result?.message || result?.error || '').toString().toLowerCase();
+    const conflictDetected = msg.includes('already contains') || msg.includes('clear the cart') || msg.includes('different store') || msg.includes('another store');
+    if (!result.success && conflictDetected) {
+      try {
+        // If the local cart is empty (user sees nothing), proactively clear server cart and retry.
+        const saved = localStorage.getItem('cart');
+        const localEmpty = !saved || saved === '[]' || saved === 'null';
+        if (localEmpty) {
+          console.log('Conflict detected and local cart empty — clearing server cart and retrying');
+          await emptyCartAPI();
+          result = await addToCartAPI(cartData);
+        } else {
+          // Fallback: inspect server cart; only clear if server reports empty
+          const current = await getCartAPI();
+          let serverItems = [];
+          if (current && current.data) {
+            if (Array.isArray(current.data)) serverItems = current.data;
+            else if (Array.isArray(current.data.items)) serverItems = current.data.items;
+            else if (Array.isArray(current.data.products)) serverItems = current.data.products;
+          }
+          const serverCount = Array.isArray(serverItems) ? serverItems.length : 0;
+          if (serverCount === 0) {
+            await emptyCartAPI();
+            result = await addToCartAPI(cartData);
+          }
+        }
+      } catch (e) {
+        console.warn('Retry after clearing server cart failed:', e);
+      }
+    }
+
+    // If the server responded with a validation error about missing color/option,
+    // retry with form-encoded payload in case the backend expects `option[<id>]=<value>`.
+    const validationMsg = (result?.message || result?.error || '').toString().toLowerCase();
+    const requiresOption = validationMsg.includes('color required') || validationMsg.includes('please select') || validationMsg.includes('required');
+    if (!result.success && requiresOption && hasOptions) {
+      try {
+        const params = new URLSearchParams();
+        params.append('product_id', String(product.id));
+        params.append('quantity', String(quantity));
+        // optionMap was built above when preparing cartData
+        if (typeof optionMap === 'object' && optionMap) {
+          for (const [k, v] of Object.entries(optionMap)) {
+            params.append(`option[${k}]`, String(v));
+          }
+        }
+        // Post as application/x-www-form-urlencoded
+        const retryRes = await apiPost('/cart', params.toString(), { headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
+        // Axios returns response object with data
+        const body = retryRes?.data || {};
+        const ok = body.success === 1 || body.success === true || body.status === 'success';
+        if (ok) {
+          toast.success(`${product.name} added to cart`);
+          const fallbackStoreId = 1;
+          addToCart(product, product.storeId || fallbackStoreId, quantity);
+          return;
+        }
+      } catch (e) {
+        console.warn('Form-encoded addToCart retry failed:', e);
+      }
+    }
+
+    if (result.success) {
+      toast.success(`${product.name} added to cart`);
+      // Also update local cart context for UI
+      const fallbackStoreId = 1;
+      const localOption = Array.isArray(optionArrayVar) && optionArrayVar.length > 0 ? optionArrayVar : (optionMap && Object.keys(optionMap).length > 0 ? optionMap : undefined);
+      addToCart(product, product.storeId || fallbackStoreId, quantity, localOption);
+    } else {
+      toast.error(result.message || result.error || 'Failed to add to cart');
+    }
   };
 
   const handleThumbClick = useCallback((img) => {
@@ -145,6 +282,135 @@ const ProductPage = () => {
                 <span className="text-sm px-2 py-1 rounded bg-gray-100 text-gray-700">Qty: {product.quantity}</span>
               )}
             </div>
+            
+            {/* Product Options */}
+            {product.options && product.options.length > 0 && (
+              <div className="mb-6 p-4 bg-gray-50 rounded-lg border border-gray-200">
+                <h3 className="text-lg font-semibold text-gray-900 mb-4 pb-2 border-b border-gray-300">Product Options</h3>
+                <div className="space-y-5">
+                  {product.options.map((option) => {
+                    const optionType = (option.type || '').toLowerCase();
+                    const values = option.product_option_value || option.option_value || option.values || [];
+                    const optId = option.product_option_id ?? option.option_id ?? option.id ?? option.name;
+                    const isRequired = option.required === true || option.required === 1 || option.required === '1' || option.required === 'true';
+                    return (
+                      <div key={optId || option.name} className="bg-white p-4 rounded-md shadow-sm">
+                        <label className="block text-sm font-semibold text-gray-800 mb-3">
+                          {option.name || option.text || 'Option'} {isRequired && <span className="text-red-500 ml-1">*</span>}
+                        </label>
+                        {(optionType === 'select' || !optionType) && (
+                          <select
+                            value={selectedOptions[optId] || ''}
+                            onChange={(e) => setSelectedOptions(prev => ({
+                              ...prev,
+                              [optId]: e.target.value
+                            }))}
+                            className="w-full px-4 py-2.5 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 bg-white"
+                          >
+                            <option value="">-- Please Select --</option>
+                            {values.map((value) => {
+                              const vid = value.product_option_value_id ?? value.id ?? value.option_value_id ?? value.option_value_id;
+                              return (
+                                <option key={vid} value={vid}>
+                                  {value.name ?? value.text ?? value.option_value}
+                                  {value.price && ` (+${value.price_prefix || ''}${value.price})`}
+                                </option>
+                              );
+                            })}
+                          </select>
+                        )}
+                        {optionType === 'radio' && (
+                          <div className="space-y-3">
+                            {values.map((value) => {
+                              const vid = value.product_option_value_id ?? value.id ?? value.option_value_id ?? value.option_value_id;
+                              return (
+                                <label key={vid} className="flex items-center p-3 border border-gray-200 rounded-lg cursor-pointer hover:bg-gray-50 transition-colors">
+                                  <input
+                                    type="radio"
+                                    name={`option_${optId}`}
+                                    value={vid}
+                                    checked={String(selectedOptions[optId] || '') === String(vid)}
+                                    onChange={(e) => setSelectedOptions(prev => ({
+                                      ...prev,
+                                      [optId]: e.target.value
+                                    }))}
+                                    className="w-4 h-4 text-indigo-600 focus:ring-indigo-500"
+                                  />
+                                  <span className="ml-3 text-sm text-gray-800 font-medium">
+                                    {value.name ?? value.text ?? value.option_value}
+                                    {value.price && <span className="ml-2 text-indigo-600">(+{value.price_prefix || ''}{value.price})</span>}
+                                  </span>
+                                </label>
+                              );
+                            })}
+                          </div>
+                        )}
+                        {optionType === 'checkbox' && (
+                          <div className="space-y-3">
+                            {values.map((value) => {
+                              const vid = value.product_option_value_id ?? value.id ?? value.option_value_id ?? value.option_value_id;
+                              return (
+                                <label key={vid} className="flex items-center p-3 border border-gray-200 rounded-lg cursor-pointer hover:bg-gray-50 transition-colors">
+                                  <input
+                                    type="checkbox"
+                                    checked={String(selectedOptions[optId] || '') === String(vid)}
+                                    onChange={(e) => {
+                                      setSelectedOptions(prev => {
+                                        if (e.target.checked) {
+                                          return { ...prev, [optId]: vid };
+                                        } else {
+                                          const newOpts = { ...prev };
+                                          delete newOpts[optId];
+                                          return newOpts;
+                                        }
+                                      });
+                                    }}
+                                    className="w-4 h-4 text-indigo-600 rounded focus:ring-indigo-500"
+                                  />
+                                  <span className="ml-3 text-sm text-gray-800 font-medium">
+                                    {value.name ?? value.text ?? value.option_value}
+                                    {value.price && <span className="ml-2 text-indigo-600">(+{value.price_prefix || ''}{value.price})</span>}
+                                  </span>
+                                </label>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+            
+            {/* Quantity Selector */}
+            <div className="mb-6">
+              <label className="block text-sm font-semibold text-gray-800 mb-3">Quantity</label>
+              <div className="flex items-center gap-3">
+                <button
+                  onClick={() => setQuantity(Math.max(1, quantity - 1))}
+                  className="w-10 h-10 flex items-center justify-center border-2 border-gray-300 rounded-lg hover:bg-gray-50 hover:border-indigo-500 transition-colors font-semibold text-gray-700"
+                  type="button"
+                >
+                  −
+                </button>
+                <input
+                  type="number"
+                  min="1"
+                  value={quantity}
+                  onChange={(e) => setQuantity(Math.max(1, parseInt(e.target.value) || 1))}
+                  className="w-24 h-10 px-3 text-center border-2 border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 font-semibold text-gray-900"
+                />
+                <button
+                  onClick={() => setQuantity(quantity + 1)}
+                  className="w-10 h-10 flex items-center justify-center border-2 border-gray-300 rounded-lg hover:bg-gray-50 hover:border-indigo-500 transition-colors font-semibold text-gray-700"
+                  type="button"
+                >
+                  +
+                </button>
+              </div>
+            </div>
+            
             <div className="flex gap-3">
               <button onClick={handleAdd} disabled={!product.inStock} className={`px-5 py-3 rounded-md text-white ${product.inStock ? 'bg-indigo-600 hover:bg-indigo-700' : 'bg-gray-300 cursor-not-allowed'}`}>
                 {product.inStock ? 'Add to Cart' : 'Out of Stock'}

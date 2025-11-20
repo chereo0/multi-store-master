@@ -244,6 +244,7 @@ function normalizeProduct(raw) {
     model: raw.model || null,
     sku: raw.sku || null,
     attributeGroups: Array.isArray(raw.attribute_groups) ? raw.attribute_groups : [],
+    options: Array.isArray(raw.options) ? raw.options : [],
     storeId: raw.store_id ?? raw.storeId ?? (raw.store && (raw.store.id || raw.store.store_id)) ?? null,
     raw,
   };
@@ -330,9 +331,12 @@ export const getStoresByCategory = async (categoryIdOrSlug) => {
   // Try real API first: GET /getstoresbycategoryid/:id
   try {
     const id = String(categoryIdOrSlug);
+    console.log("🔍 Calling API: /getstoresbycategoryid/" + id);
     const res = await api.get(`/getstoresbycategoryid/${encodeURIComponent(id)}`);
+    console.log("📦 API Raw Response:", res);
     if (res && res.data) {
       const payload = res.data;
+      console.log("📦 API Payload:", payload);
       // Normalize different API shapes. Prefer payload.data.stores when present.
       const dataArray =
         (payload.data && Array.isArray(payload.data.stores) && payload.data.stores) ||
@@ -340,6 +344,7 @@ export const getStoresByCategory = async (categoryIdOrSlug) => {
         (Array.isArray(payload.data) && payload.data) ||
         (Array.isArray(payload) && payload) ||
         [];
+      console.log("📦 Data Array extracted:", dataArray.length, "items");
       const ok = payload.success === 1 || payload.success === true || dataArray.length >= 0;
       // Map incoming store objects to a consistent shape used by the UI
       const mapped = (Array.isArray(dataArray) ? dataArray : []).map((s) => ({
@@ -353,6 +358,7 @@ export const getStoresByCategory = async (categoryIdOrSlug) => {
         category: s.category ?? s.category_id ?? null,
         raw: s,
       }));
+      console.log("✅ Mapped stores:", mapped.length, "items");
 
       if (Array.isArray(mapped) && mapped.length === 0) {
         // try to find mock fallback
@@ -838,6 +844,26 @@ export const submitProductReview = async (productId, reviewData) => {
 // Add to cart (POST /cart)
 export const addToCart = async (cartData) => {
   try {
+    // Normalize and include extra option representations to maximize backend compatibility
+    try {
+      if (cartData && Array.isArray(cartData.option_list) && (!cartData.option || Object.keys(cartData.option).length === 0)) {
+        // build a map keyed by product_option_id
+        const map = {};
+        for (const o of cartData.option_list) {
+          const k = o.product_option_id ?? o.option_id ?? null;
+          const altKey = o.option_id ?? o.product_option_id ?? null;
+          const v = o.product_option_value_id ?? o.product_option_value_id ?? null;
+          if (k != null && v != null) map[String(k)] = String(v);
+          if (altKey != null && v != null) map[String(altKey)] = String(v);
+        }
+        if (Object.keys(map).length > 0) {
+          cartData.option = { ...(cartData.option || {}), ...map };
+        }
+      }
+    } catch (e) {
+      console.warn('addToCart: option normalization failed', e);
+    }
+
     const res = await api.post("/cart", cartData);
     console.log("addToCart API raw response:", res);
     console.log("addToCart API response data:", res.data);
@@ -857,6 +883,52 @@ export const addToCart = async (cartData) => {
       };
 
       console.log("addToCart returning:", result);
+
+      // If server rejected due to missing option validation (e.g. "Color required!")
+      // try a fallback: submit as application/x-www-form-urlencoded with option[<id>]=<value>
+      try {
+        const msg = String(result.message || result.error || '').toLowerCase();
+        const shouldRetryForm = !ok && (msg.includes('color required') || msg.includes('please select') || msg.includes('required') || msg.includes('option'));
+        if (shouldRetryForm && cartData) {
+          console.log('addToCart: attempting form-encoded retry due to validation message:', msg);
+          const params = new URLSearchParams();
+          if (cartData.product_id) params.append('product_id', String(cartData.product_id));
+          if (cartData.quantity) params.append('quantity', String(cartData.quantity));
+
+          if (cartData.option && typeof cartData.option === 'object') {
+            for (const [k, v] of Object.entries(cartData.option)) {
+              params.append(`option[${k}]`, String(v));
+              params.append(`product_option[${k}]`, String(v));
+              params.append(`product_option_value[${k}]`, String(v));
+            }
+          }
+          if (Array.isArray(cartData.option_list)) {
+            for (const opt of cartData.option_list) {
+              const k = opt.product_option_id ?? opt.option_id ?? null;
+              const v = opt.product_option_value_id ?? opt.product_option_value_id ?? null;
+              if (typeof k !== 'undefined' && typeof v !== 'undefined' && k !== null && v !== null) {
+                params.append(`option[${k}]`, String(v));
+                params.append(`product_option[${k}]`, String(v));
+                params.append(`product_option_value[${k}]`, String(v));
+                if (typeof opt.option_id !== 'undefined' && opt.option_id !== null) {
+                  params.append(`option[${opt.option_id}]`, String(v));
+                  params.append(`product_option[${opt.option_id}]`, String(v));
+                }
+              }
+            }
+          }
+
+          const retryRes = await api.post('/cart', params.toString(), { headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
+          console.log('addToCart form-encoded retry response:', retryRes?.data);
+          const rb = retryRes?.data || {};
+          const rok = rb.success === 1 || rb.success === true || rb.status === 'success';
+          const retryResult = { success: rok ? 1 : 0, data: rb.data || null, message: rb.message || null, error: rb.error || null };
+          return retryResult;
+        }
+      } catch (er) {
+        console.warn('addToCart form-encoded retry failed:', er);
+      }
+
       return result;
     }
     return { success: 0, message: "No response from server" };
@@ -874,6 +946,51 @@ export const addToCart = async (cartData) => {
         error: body.error || null,
       };
       console.log("addToCart returning error response:", result);
+
+      // Try form-encoded retry when server returns validation-like messages
+      try {
+        const msg = String(result.message || result.error || '').toLowerCase();
+        const shouldRetryForm = (msg.includes('color required') || msg.includes('please select') || msg.includes('required') || msg.includes('option'));
+        if (shouldRetryForm && cartData) {
+          console.log('addToCart: attempting form-encoded retry after error response:', msg);
+          const params = new URLSearchParams();
+          if (cartData.product_id) params.append('product_id', String(cartData.product_id));
+          if (cartData.quantity) params.append('quantity', String(cartData.quantity));
+
+          if (cartData.option && typeof cartData.option === 'object') {
+            for (const [k, v] of Object.entries(cartData.option)) {
+              params.append(`option[${k}]`, String(v));
+              params.append(`product_option[${k}]`, String(v));
+              params.append(`product_option_value[${k}]`, String(v));
+            }
+          }
+          if (Array.isArray(cartData.option_list)) {
+            for (const opt of cartData.option_list) {
+              const k = opt.product_option_id ?? opt.option_id ?? null;
+              const v = opt.product_option_value_id ?? opt.product_option_value_id ?? null;
+              if (typeof k !== 'undefined' && typeof v !== 'undefined' && k !== null && v !== null) {
+                params.append(`option[${k}]`, String(v));
+                params.append(`product_option[${k}]`, String(v));
+                params.append(`product_option_value[${k}]`, String(v));
+                if (typeof opt.option_id !== 'undefined' && opt.option_id !== null) {
+                  params.append(`option[${opt.option_id}]`, String(v));
+                  params.append(`product_option[${opt.option_id}]`, String(v));
+                }
+              }
+            }
+          }
+
+          const retryRes = await api.post('/cart', params.toString(), { headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
+          console.log('addToCart form-encoded retry response (from catch):', retryRes?.data);
+          const rb = retryRes?.data || {};
+          const rok = rb.success === 1 || rb.success === true || rb.status === 'success';
+          const retryResult = { success: rok ? 1 : 0, data: rb.data || null, message: rb.message || null, error: rb.error || null };
+          return retryResult;
+        }
+      } catch (er) {
+        console.warn('addToCart form-encoded retry failed (from catch):', er);
+      }
+
       return result;
     }
 
@@ -1296,20 +1413,76 @@ export const getShippingMethods = async () => {
   }
 };
 
-export const selectShippingMethod = async (code, agree = 1, comment = "") => {
+// Spec: Always POST JSON: { shipping_method: <code>, agree: 1 }
+// Note: Backend may validate against available methods from GET /shippingmethods
+export const selectShippingMethod = async (code) => {
   try {
-    // Force agree=1 and send shipping_method based on provided code
-    const payload = { shipping_method: code, agree: 1, comment };
-    const res = await api.post("/shippingmethods", payload);
-    if (res && res.data) {
-      const body = res.data;
-      const ok = body.success === 1 || body.success === true || !!body.data;
-      return { success: !!ok, data: body.data || null, message: body.message };
+    if (!code) return { success: false, error: 'No shipping method code provided' };
+    
+    console.log('🚚 selectShippingMethod called with code:', code);
+    
+    // Fetch available methods first to ensure code is valid
+    const availableRes = await api.get('/shippingmethods');
+    const availableBody = availableRes?.data || {};
+    console.log('📋 Available shipping methods:', availableBody);
+    
+    // Extract and validate the code exists in available methods
+    let methods = [];
+    if (availableBody.data) {
+      const raw = availableBody.data;
+      if (Array.isArray(raw)) methods = raw;
+      else if (raw.quote || raw.quotes) {
+        const quotes = raw.quote || raw.quotes;
+        if (typeof quotes === 'object') {
+          methods = Object.values(quotes).flatMap(provider => 
+            Array.isArray(provider.quote) ? provider.quote : []
+          );
+        }
+      }
     }
-    return { success: false };
+    
+    const matchingMethod = methods.find(m => 
+      m.code === code || 
+      `${m.parent_code || ''}.${m.code}` === code ||
+      m.value === code
+    );
+    
+    if (!matchingMethod && methods.length > 0) {
+      console.warn('⚠️ Code not found in available methods. Available:', methods.map(m => m.code));
+    }
+    
+    // POST shipping method selection
+    const payload = { shipping_method: String(code), agree: 1 };
+    console.log('📦 Posting shipping method:', payload);
+    
+    const res = await api.post('/shippingmethods', payload, { headers: { Accept: 'application/json' } });
+    const body = res?.data || {};
+    
+    console.log('📬 Shipping method response:', body);
+    
+    const ok = body.success === 1 || body.success === true || !!body.data;
+    const errors = body.error || body.errors || [];
+    
+    if (!ok && Array.isArray(errors)) {
+      console.warn('⚠️ Shipping method selection failed:', errors);
+      const hasRequiredWarning = errors.some(e => /shipping method required/i.test(String(e)));
+      if (hasRequiredWarning) {
+        console.error('❌ Backend validation failed. Diagnostics:');
+        console.error('   Code sent:', code);
+        console.error('   Available methods:', methods.map(m => m.code || m.value));
+        console.error('   Cart status: Check if cart has items and totals');
+      }
+    }
+    
+    return { 
+      success: !!ok, 
+      data: body.data || null, 
+      message: body.message || null, 
+      error: body.error || body.errors || null 
+    };
   } catch (err) {
-    console.warn("selectShippingMethod failed:", err?.message || err);
-    return { success: false, error: err?.message || String(err) };
+    console.error('💥 selectShippingMethod exception:', err?.response?.data || err?.message || err);
+    return { success: false, error: err?.response?.data?.error || err?.message || String(err) };
   }
 };
 
@@ -1345,19 +1518,17 @@ export const getPaymentMethods = async () => {
   }
 };
 
-export const selectPaymentMethod = async (code, agree = 1, comment = "") => {
+// Spec: Always POST JSON: { payment_method: <code>, agree: 1, comment: <string> }
+export const selectPaymentMethod = async (code, comment = "") => {
   try {
-    // Force COD payment per spec: always send payment_method="cod", agree=1, and include comment
-    const payload = { payment_method: "cod", agree: 1, comment };
-    const res = await api.post("/paymentmethods", payload);
-    if (res && res.data) {
-      const body = res.data;
-      const ok = body.success === 1 || body.success === true || !!body.data;
-      return { success: !!ok, data: body.data || null, message: body.message };
-    }
-    return { success: false };
+    if (!code) return { success: false, error: 'No payment method code provided' };
+    const payload = { payment_method: String(code), agree: 1, comment: comment || "" };
+    const res = await api.post('/paymentmethods', payload, { headers: { 'Accept': 'application/json' } });
+    const body = res?.data || {};
+    const ok = body.success === 1 || body.success === true || !!body.data;
+    return { success: !!ok, data: body.data || null, message: body.message || null, error: body.error || body.errors || null };
   } catch (err) {
-    console.warn("selectPaymentMethod failed:", err?.message || err);
+    console.warn('selectPaymentMethod error:', err?.message || err);
     return { success: false, error: err?.message || String(err) };
   }
 };
@@ -1478,101 +1649,7 @@ export const getClientToken = async () => {
     console.error("Client token error:", error);
     return null;
   }
-};
-
-// Auth APIs
-export const registerUser = async (payload) => {
-  try {
-    // Get client credentials token first
-    let token = localStorage.getItem("client_token");
-
-    // If no token or token might be expired, get a new one
-    if (!token) {
-      token = await getClientToken();
-      if (!token) {
-        return {
-          success: false,
-          message: "Failed to authenticate with server. Please try again.",
-        };
-      }
-    }
-
-    // Use the actual API endpoint with authorization
-    const response = await fetch(
-      "https://multi-store-api.cloudgoup.com/api/rest/register",
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Accept: "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify(payload),
-      }
-    );
-
-    const data = await response.json();
-
-    // If unauthorized, try to get a new token and retry once
-    if (response.status === 401) {
-      console.log("Token expired, getting new token...");
-      token = await getClientToken();
-      if (token) {
-        const retryResponse = await fetch(
-          "https://multi-store-api.cloudgoup.com/api/rest/register",
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              Accept: "application/json",
-              Authorization: `Bearer ${token}`,
-            },
-            body: JSON.stringify(payload),
-          }
-        );
-
-        const retryData = await retryResponse.json();
-
-        if (retryResponse.ok) {
-          return { success: true, ...retryData };
-        } else {
-          return {
-            success: false,
-            message: retryData.message || "Registration failed",
-            errors: retryData.errors,
-          };
-        }
-      } else {
-        return {
-          success: false,
-          message: "Authentication failed. Please try again.",
-        };
-      }
-    }
-
-    if (response.ok) {
-      // Handle both success: 1 and success: true patterns
-      if (data.success === 1 || data.success === true) {
-        return { success: true, ...data };
-      } else {
-        return {
-          success: false,
-          message: data.message || "Registration failed",
-          errors: data.errors,
-        };
-      }
-    } else {
-      return {
-        success: false,
-        message: data.message || "Registration failed",
-        errors: data.errors,
-      };
-    }
-  } catch (error) {
-    console.error("Registration error:", error);
-    return { success: false, message: "Network error. Please try again." };
   }
-};
 
 export const getClientCredentialsToken = async (
   clientId = process.env.REACT_APP_OAUTH_CLIENT_ID || "shopping_oauth_client",
@@ -1840,6 +1917,71 @@ export const loginUser = async (email, password) => {
   }
 };
 
+// Registration API function (reintroduced after accidental removal)
+export const registerUser = async (payload) => {
+  try {
+    // Ensure client token exists for bearer authorization
+    let token = localStorage.getItem("client_token");
+    if (!token) {
+      token = await getClientToken();
+      if (!token) {
+        return {
+          success: false,
+          message: "Failed to authenticate with server. Please try again.",
+        };
+      }
+    }
+
+    // Guarantee confirm field (backend often expects password confirmation)
+    if (payload && payload.password && !payload.confirm) {
+      payload.confirm = payload.password;
+    }
+
+    const response = await api.post("/register", payload, { withCredentials: false });
+    const data = response.data || {};
+
+    // Retry once on 401 by refreshing client token
+    if (response.status === 401) {
+      token = await getClientToken();
+      if (!token) {
+        return { success: false, message: "Authentication failed." };
+      }
+      const retry = await api.post("/register", payload, { withCredentials: false });
+      const retryData = retry.data || {};
+      if (retry.status >= 200 && retry.status < 300 && (retryData.success === 1 || retryData.success === true)) {
+        return { success: true, ...retryData };
+      }
+      return {
+        success: false,
+        message: retryData.message || "Registration failed",
+        errors: retryData.errors,
+        error: retryData.error,
+      };
+    }
+
+    if (response.status >= 200 && response.status < 300) {
+      if (data.success === 1 || data.success === true) {
+        return { success: true, ...data };
+      }
+      return {
+        success: false,
+        message: data.message || "Registration failed",
+        errors: data.errors,
+        error: data.error,
+      };
+    }
+    return {
+      success: false,
+      message: data.message || "Registration failed",
+      errors: data.errors,
+      error: data.error,
+    };
+  } catch (error) {
+    console.error("Registration error:", error);
+    return { success: false, message: "Network error. Please try again." };
+  }
+};
+
 // Logout API function - invalidates server-side user session/token if applicable
 export const logoutUser = async () => {
   try {
@@ -2092,6 +2234,7 @@ export const getUserAddresses = async () => {
     return { success: false, message: "Network error. Please try again." };
   }
 };
+
 
 // Get current user profile
 export const getProfile = async () => {

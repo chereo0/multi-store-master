@@ -11,6 +11,7 @@ import {
   emptyCart as apiEmptyCart,
   removeFromCartAPI,
   updateCartAPI,
+  getCart as apiGetCart,
 } from "../api/services";
 
 const CartContext = createContext();
@@ -50,6 +51,76 @@ export const CartProvider = ({ children }) => {
     // The actual cart loading happens in useState initializer above
     console.log("CartProvider mounted. Current cartItems:", cartItems);
     console.log("localStorage cart:", localStorage.getItem("cart"));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // On mount, attempt to sync with server-side cart if localStorage is empty
+  const hasSyncedServerCartRef = useRef(false);
+  useEffect(() => {
+    if (hasSyncedServerCartRef.current) return; // StrictMode guard: ensure single sync
+    hasSyncedServerCartRef.current = true;
+    const syncServerCart = async () => {
+      try {
+        const savedCart = localStorage.getItem("cart");
+        if (savedCart && savedCart !== "[]") {
+          console.log("CartProvider: local cart present, skipping server sync");
+          return;
+        }
+        console.log("CartProvider: local cart empty, fetching server cart...");
+        const res = await apiGetCart();
+        console.log("CartProvider: server getCart response:", res);
+        if (res && res.data) {
+          // Handle different shapes: res.data.products (OpenCart-like), res.data.items, or raw array
+          const products = Array.isArray(res.data.products)
+            ? res.data.products
+            : Array.isArray(res.data.items)
+            ? res.data.items
+            : Array.isArray(res.data)
+            ? res.data
+            : [];
+
+          if (products.length > 0) {
+            const normalized = products.map((it) => {
+              // Support both shapes where product fields live on the item or nested
+              const prodObj = it.product || it.product_detail || {
+                id: it.product_id || it.productId || it.product_id || it.product_id,
+                name: it.name || it.title || it.product_name || "",
+                price: typeof it.price_raw !== 'undefined' ? Number(it.price_raw) : (it.price ? Number(String(it.price).replace(/[^0-9.-]+/g, '')) : null),
+                image: it.thumb || it.image || (it.product && (it.product.image || it.product.thumb)) || '/no-image.png',
+              };
+              const qty = Number(it.quantity || it.qty || it.count || 1);
+              // Map option if present
+              let option = undefined;
+              if (Array.isArray(it.option) && it.option.length > 0) {
+                // take first option object shape { product_option_id, product_option_value_id } if present
+                const first = it.option[0];
+                if (first && first.product_option_id && first.product_option_value_id) {
+                  option = {
+                    product_option_id: first.product_option_id,
+                    product_option_value_id: first.product_option_value_id,
+                  };
+                }
+              } else if (it.option && typeof it.option === 'object' && Object.keys(it.option).length > 0) {
+                // if option is a map like { "14": "44" }
+                const key = Object.keys(it.option)[0];
+                option = {
+                  product_option_id: parseInt(key),
+                  product_option_value_id: parseInt(it.option[key]),
+                };
+              }
+
+              return { product: { id: Number(prodObj.id || prodObj.product_id || prodObj.productId), name: prodObj.name || '', price: prodObj.price || 0, image: prodObj.image }, storeId: it.store_id || it.storeId || 1, quantity: isNaN(qty) ? 1 : qty, option };
+            });
+
+            setCartItems(normalized);
+          }
+        }
+      } catch (e) {
+        console.warn("CartProvider: failed to sync server cart:", e);
+      }
+    };
+    syncServerCart();
+    // run only once on mount
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

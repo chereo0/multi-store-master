@@ -14,6 +14,12 @@ const StoresPage = () => {
     return (params.get("q") || "").trim().toLowerCase();
   }, [location.search]);
 
+  // Needed for conditional empty-state messaging; re-added after previous removal
+  const categoryId = useMemo(() => {
+    const params = new URLSearchParams(location.search);
+    return params.get("categoryId");
+  }, [location.search]);
+
   useEffect(() => {
     const fetch = async () => {
       try {
@@ -22,45 +28,55 @@ const StoresPage = () => {
         const categoryId = params.get("categoryId");
 
         if (categoryId) {
-          // Try to fetch stores by category id/slug
+          // Fetch stores by category id/slug using the endpoint
+          console.log("Fetching stores for categoryId:", categoryId);
           const res = await getStoresByCategory(categoryId);
-          if (res) {
-            if (res.success) {
-              const data = res.data || [];
-              setStores(data);
-              // Do not show toast; the UI will render "No Stores Available" when data is empty
-              return;
-            } else {
-              // API returned success=false; fallback to empty list (UI will show no stores)
-              setStores([]);
-              return;
+          console.log("API Response for category:", res);
+          if (res && res.success) {
+            let data = res.data || [];
+            console.log("Stores received from API:", data.length, "stores");
+            
+            // Filter stores to ensure they match the requested category
+            // This is a safety check in case the backend returns incorrect data
+            const filteredData = data.filter(store => {
+              const storeCategoryId = String(store.category || store.category_id || store.raw?.category_id || '');
+              const requestedCategoryId = String(categoryId);
+              return storeCategoryId === requestedCategoryId;
+            });
+            
+            console.log("Stores after filtering by category:", filteredData.length, "stores");
+            setStores(filteredData);
+          } else {
+            // API returned success=false or no data
+            console.log("No stores found for category");
+            setStores([]);
+          }
+        } else {
+          // No categoryId - show all stores from homepage builder
+          const response = await getHomePageBuilder();
+          if (response && response.success && response.data) {
+            let fetched = [];
+            // homepage builder returns an array of widgets — find one that contains stores/products/items
+            if (Array.isArray(response.data)) {
+              const widget = response.data.find(
+                (it) =>
+                  Array.isArray(it.stores) ||
+                  Array.isArray(it.products) ||
+                  Array.isArray(it.items)
+              );
+              fetched =
+                (widget && (widget.stores || widget.products || widget.items)) ||
+                [];
+            } else if (Array.isArray(response.data.stores)) {
+              fetched = response.data.stores;
             }
-          }
-          // if res is falsy, fallthrough to default home builder
-        }
 
-        const response = await getHomePageBuilder();
-        if (response && response.success && response.data) {
-          let fetched = [];
-          // homepage builder returns an array of widgets — find one that contains stores/products/items
-          if (Array.isArray(response.data)) {
-            const widget = response.data.find(
-              (it) =>
-                Array.isArray(it.stores) ||
-                Array.isArray(it.products) ||
-                Array.isArray(it.items)
-            );
-            fetched =
-              (widget && (widget.stores || widget.products || widget.items)) ||
-              [];
-          } else if (Array.isArray(response.data.stores)) {
-            fetched = response.data.stores;
+            setStores(fetched || []);
           }
-
-          setStores(fetched || []);
         }
       } catch (error) {
         console.error("Error fetching stores:", error);
+        setStores([]);
       } finally {
         setLoading(false);
       }
@@ -235,7 +251,11 @@ const StoresPage = () => {
                       isDarkMode ? "text-white" : "text-gray-900"
                     }`}
                   >
-                    {searchQuery ? "No matching stores" : "No Stores Available"}
+                    {searchQuery 
+                      ? "No matching stores" 
+                      : categoryId 
+                      ? "No stores now for this category" 
+                      : "No Stores Available"}
                   </h3>
                   <p
                     className={`transition-colors duration-300 ${
@@ -244,7 +264,9 @@ const StoresPage = () => {
                   >
                     {searchQuery
                       ? "Try a different search keyword."
-                      : "Check back later for new stores in the multiverse!"}
+                      : categoryId
+                      ? "There are no stores related to this category at the moment. Check back later!"
+                      : "Check back later for new stores!"}
                   </p>
                 </div>
               </div>

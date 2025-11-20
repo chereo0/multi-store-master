@@ -13,6 +13,7 @@ import {
   getStoreReviews,
   submitStoreReview,
 } from "../../api/services";
+import { Facebook, Twitter, Instagram, Linkedin, Youtube, MessageCircle } from "lucide-react";
 
 const StorePage = () => {
   const { storeId } = useParams();
@@ -31,7 +32,10 @@ const StorePage = () => {
 
   // Background: we use a single `storebg.png` asset for both dark and light modes.
 
+  const lastFetchedIdRef = useRef(null);
   useEffect(() => {
+    if (lastFetchedIdRef.current === String(storeId)) return; // StrictMode guard: fetch once per storeId
+    lastFetchedIdRef.current = String(storeId);
     const fetchData = async () => {
       try {
         const [storeResult, productsResult, reviewsResult] = await Promise.all([
@@ -479,9 +483,11 @@ const StorePage = () => {
                         href={store.facebook}
                         target="_blank"
                         rel="noreferrer"
-                        className="text-sm text-blue-600"
+                        className="p-2 rounded-full bg-blue-600 hover:bg-blue-700 text-white transition-colors duration-200"
+                        aria-label="Facebook"
+                        title="Facebook"
                       >
-                        Facebook
+                        <Facebook className="w-4 h-4" />
                       </a>
                     )}
                     {store.twitter && (
@@ -489,9 +495,11 @@ const StorePage = () => {
                         href={store.twitter}
                         target="_blank"
                         rel="noreferrer"
-                        className="text-sm text-sky-500"
+                        className="p-2 rounded-full bg-sky-500 hover:bg-sky-600 text-white transition-colors duration-200"
+                        aria-label="Twitter"
+                        title="Twitter"
                       >
-                        Twitter
+                        <Twitter className="w-4 h-4" />
                       </a>
                     )}
                     {store.instagram && (
@@ -499,9 +507,11 @@ const StorePage = () => {
                         href={store.instagram}
                         target="_blank"
                         rel="noreferrer"
-                        className="text-sm text-pink-500"
+                        className="p-2 rounded-full bg-gradient-to-br from-purple-600 via-pink-600 to-orange-500 hover:opacity-90 text-white transition-opacity duration-200"
+                        aria-label="Instagram"
+                        title="Instagram"
                       >
-                        Instagram
+                        <Instagram className="w-4 h-4" />
                       </a>
                     )}
                     {store.linkedin && (
@@ -509,9 +519,11 @@ const StorePage = () => {
                         href={store.linkedin}
                         target="_blank"
                         rel="noreferrer"
-                        className="text-sm text-indigo-600"
+                        className="p-2 rounded-full bg-blue-700 hover:bg-blue-800 text-white transition-colors duration-200"
+                        aria-label="LinkedIn"
+                        title="LinkedIn"
                       >
-                        LinkedIn
+                        <Linkedin className="w-4 h-4" />
                       </a>
                     )}
                     {store.youtube && (
@@ -519,9 +531,11 @@ const StorePage = () => {
                         href={store.youtube}
                         target="_blank"
                         rel="noreferrer"
-                        className="text-sm text-red-600"
+                        className="p-2 rounded-full bg-red-600 hover:bg-red-700 text-white transition-colors duration-200"
+                        aria-label="YouTube"
+                        title="YouTube"
                       >
-                        YouTube
+                        <Youtube className="w-4 h-4" />
                       </a>
                     )}
                     {store.tiktok && (
@@ -529,9 +543,13 @@ const StorePage = () => {
                         href={store.tiktok}
                         target="_blank"
                         rel="noreferrer"
-                        className="text-sm text-black"
+                        className="p-2 rounded-full bg-black hover:bg-gray-800 text-white transition-colors duration-200"
+                        aria-label="TikTok"
+                        title="TikTok"
                       >
-                        TikTok
+                        <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+                          <path d="M19.59 6.69a4.83 4.83 0 01-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 01-5.2 1.74 2.89 2.89 0 012.31-4.64 2.93 2.93 0 01.88.13V9.4a6.84 6.84 0 00-1-.05A6.33 6.33 0 005 20.1a6.34 6.34 0 0010.86-4.43v-7a8.16 8.16 0 004.77 1.52v-3.4a4.85 4.85 0 01-1-.1z"/>
+                        </svg>
                       </a>
                     )}
                     {store.whatsapp && (
@@ -543,9 +561,11 @@ const StorePage = () => {
                         }
                         target="_blank"
                         rel="noreferrer"
-                        className="text-sm text-green-600"
+                        className="p-2 rounded-full bg-green-600 hover:bg-green-700 text-white transition-colors duration-200"
+                        aria-label="WhatsApp"
+                        title="WhatsApp"
                       >
-                        WhatsApp
+                        <MessageCircle className="w-4 h-4" />
                       </a>
                     )}
                   </div>
